@@ -118,6 +118,13 @@ Entity metadata are loaded lazily and per entity, on their first use (e.g. a sta
 
 Set `initializeMetadata: false` to opt out: metadata are then available only after the model's metadata storage has been created; until then, a standalone `new Post()` throws `MetadataStorage::get() called too early`. Do not combine it with Nette DI's lazy services: the metadata storage is then injected as a lazy ghost which is never created, so every Orm operation fails with this error; the extension triggers an `E_USER_WARNING` during the container compilation in this case. The `initializeMetadata: true` value is deprecated and behaves the same as the default (it used to load all metadata when the container was initialized); to load all metadata ahead of time, see [Metadata Cache Warm-up](#toc-metadata-cache-warm-up).
 
+The `queryExecutor` option selects how `CollectionFetcher` runs its queries; see [async fetching](async):
+
+```neon
+nextras.orm:
+	queryExecutor: Nextras\Orm\Async\NativeAsyncQueryExecutor(maxConnections: 3)
+```
+
 Orm sets up all internal services as autowired. This may be toggled by the `autowiredInternalServices` option. This may be useful, especially when the Orm extension is used multiple times. The `connection` option allows specifying the related connection instance.
 
 ```neon
