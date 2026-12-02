@@ -46,6 +46,8 @@
   - `SimpleModelFactory::__construct()` gained a trailing `array $extensions = []` parameter (`list<Extension>`).
   - `SimpleRepositoryLoader::__construct()` gained a second `array $entityClassNameToClassNameMap = []` parameter (map of entity class name → managing repository class name), needed for `getRepositoryClassNameForEntity()`.
 
+- **`PersistenceHelper` keeps no static state** - the cascade queue is now built per call, so interleaved persists from coroutines or fibers (e.g. Swoole) no longer corrupt each other's queues. Its protected helpers `visitEntity()`, `visitRelationship()`, `enqueueRelationship()` and `nullRelationship()` are now instance methods; this affects you only if you subclass `PersistenceHelper`.
+
 ### New Features
 
 - **Async fetching** - `Nextras\Orm\Async\CollectionFetcher` fetches several collections and their counts at once; the queries can run concurrently, even on PHP-FPM (`NativeAsyncQueryExecutor`). See [async fetching](async).
