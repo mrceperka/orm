@@ -48,6 +48,25 @@ class DbalMapperCoordinator
 		}
 	}
 
+	/**
+	 * Returns the transaction nesting level opened by persisting, null if Orm has no transaction open.
+	 */
+	public function getTransactionLevel(): int|null
+	{
+		return $this->transactionLevel;
+	}
+
+
+	/**
+	 * Forgets the transaction of Orm without touching the connection. Use it when the connection has already rolled
+	 * it back, e.g. after {@see IConnection::transactional()} unwound a failed flush or after a reconnect; otherwise
+	 * every following flush() would throw because the connection is no longer at the level opened by persisting.
+	 */
+	public function reset(): void
+	{
+		$this->transactionLevel = null;
+	}
+
 
 	/**
 	 * Committing or rolling back always closes the innermost transaction level; it must be the one opened here,
