@@ -8,6 +8,7 @@
 namespace NextrasBench;
 
 
+use Nextras\Dbal\Result\Row;
 use Nextras\Dbal\Utils\DateTimeImmutable;
 use Nextras\Orm\Entity\Embeddable\Embeddable;
 use Nextras\Orm\Entity\Entity;
@@ -118,6 +119,71 @@ class BenchCommentsRepository extends Repository
 function jsonDecode($value)
 {
 	return $value === null ? null : json_decode($value, true, 512, JSON_THROW_ON_ERROR);
+}
+
+
+/** DTO for DbalCollection::fetchAs(): every BenchItem column except the embeddable. */
+final class BenchItemRow
+{
+	public function __construct(
+		public readonly int $id,
+		public readonly string $name,
+		public readonly int $quantity,
+		public readonly float $price,
+		public readonly bool $isActive,
+		public readonly string|null $note,
+		public readonly DateTimeImmutable $createdAt,
+		public readonly DateTimeImmutable|null $updatedAt,
+		public readonly DateTimeImmutable $validFrom,
+		public readonly BenchStatus $status,
+		/** @var array<mixed> */
+		public readonly array $payload,
+		public readonly int $category,
+	)
+	{
+	}
+
+
+	/** Hand-written mapping of a raw row, as done without fetchAs() (the comparison baseline). */
+	public static function fromRow(Row $row): self
+	{
+		$payload = jsonDecode($row->payload);
+		assert(is_array($payload));
+		return new self(
+			id: $row->id,
+			name: $row->name,
+			quantity: $row->quantity,
+			price: (float) $row->price,
+			isActive: (bool) $row->is_active,
+			note: $row->note,
+			createdAt: $row->created_at,
+			updatedAt: $row->updated_at,
+			validFrom: $row->valid_from,
+			status: BenchStatus::from($row->status),
+			payload: $payload,
+			category: $row->category_id,
+		);
+	}
+}
+
+
+/** DTO for DbalCollection::fetchAs(): a narrow grid row. */
+final class BenchItemNameRow
+{
+	public function __construct(
+		public readonly int $id,
+		public readonly string $name,
+		public readonly float $price,
+	)
+	{
+	}
+
+
+	/** Hand-written mapping of a raw row, as done without fetchAs() (the comparison baseline). */
+	public static function fromRow(Row $row): self
+	{
+		return new self(id: $row->id, name: $row->name, price: (float) $row->price);
+	}
 }
 
 

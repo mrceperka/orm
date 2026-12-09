@@ -14,6 +14,7 @@
  *   --json     print the result as JSON (for before/after comparisons)
  *   --phases   regex filter of measured phases (e.g. "m:1|e2e")
  *   --nogc     disable the cycle collector (to quantify GC share)
+ *   --memory   only print the memory retained per row by entities, fetchAs() DTOs and hand-written DTOs
  */
 
 namespace NextrasBench;
@@ -25,6 +26,7 @@ use Nette\DI\Container;
 use Nextras\Dbal\Connection;
 use Nextras\Dbal\Utils\DateTimeImmutable;
 use Nextras\Orm\Bridges\NetteDI\DependencyProvider;
+use Nextras\Orm\Collection\DbalCollection;
 use Nextras\Orm\Collection\EntityIterator;
 use Nextras\Orm\Mapper\Dbal\DbalMapperCoordinator;
 use Nextras\Orm\Model\Model;
@@ -34,7 +36,7 @@ use ReflectionClass;
 require_once __DIR__ . '/../../vendor/autoload.php';
 require_once __DIR__ . '/model.php';
 
-$opts = getopt('', ['driver:', 'n:', 'reps:', 'di', 'profile', 'json', 'phases:', 'nogc']);
+$opts = getopt('', ['driver:', 'n:', 'reps:', 'di', 'profile', 'json', 'phases:', 'nogc', 'memory']);
 if (isset($opts['nogc'])) gc_disable();
 $phaseFilter = isset($opts['phases']) ? '~' . $opts['phases'] . '~' : null;
 $driver = $opts['driver'] ?? 'pgsql';
@@ -61,6 +63,12 @@ const ITEM_PROPERTIES = [
 	'category',
 	'comments',
 ];
+
+/** @return list<string> */
+$rowPropertiesFor = fn(string $className): array => array_map(
+	fn(\ReflectionParameter $parameter) => $parameter->name,
+	(new ReflectionClass($className))->getConstructor()?->getParameters() ?? [],
+);
 
 $cache = new Cache(new MemoryStorage());
 $connection = null;
@@ -261,6 +269,44 @@ $measure = function (string $name, int $reps, callable $setup, callable $fn) use
 	}
 	return $best;
 };
+
+
+if (isset($opts['memory'])) {
+	assert($connection !== null);
+	/** @var array<string, callable(Model): mixed> $approaches */
+	$approaches = [
+		'entities: fetchAll() (+ read BenchItemRow props)' => function (Model $model) use ($maxN, $rowPropertiesFor) {
+			$entities = $model->getRepository(BenchItemsRepository::class)->findAll()->orderBy('id')->limitBy($maxN)->fetchAll();
+			foreach ($entities as $entity) foreach ($rowPropertiesFor(
+				BenchItemRow::class,
+			) as $p) $_ = $p === 'category' ? $entity->getRawValue($p) : $entity->getValue($p);
+			return $entities;
+		},
+		'fetchAs(BenchItemRow)' => function (Model $model) use ($maxN) {
+			$collection = $model->getRepository(BenchItemsRepository::class)->findAll()->orderBy('id')->limitBy($maxN);
+			assert($collection instanceof DbalCollection);
+			return $collection->fetchAs(BenchItemRow::class);
+		},
+		'hand-written BenchItemRow' => function (Model $model) use ($maxN, $connection) {
+			$collection = $model->getRepository(BenchItemsRepository::class)->findAll()->orderBy('id')->limitBy($maxN);
+			assert($collection instanceof DbalCollection);
+			$rows = [];
+			foreach ($connection->queryByQueryBuilder($collection->getQueryBuilder()) as $row) $rows[] = BenchItemRow::fromRow($row);
+			return $rows;
+		},
+	];
+	echo "== Retained memory per row, N=$maxN, driver=$driver ==\n";
+	foreach ($approaches as $name => $approach) {
+		$model = createModel($cache, $connection, $useDi, $arrayData);
+		gc_collect_cycles();
+		$before = memory_get_usage();
+		$result = $approach($model);
+		gc_collect_cycles();
+		printf("%-52s %8.0f B/row\n", $name, (memory_get_usage() - $before) / $maxN);
+		unset($result, $model);
+	}
+	exit;
+}
 
 
 /** @var array<int, array<string, float>> $results */
@@ -470,6 +516,84 @@ foreach ($sizes as $n) {
 			}
 		},
 	);
+
+	if ($connection !== null) {
+		$rowProperties = $rowPropertiesFor(BenchItemRow::class);
+		$r['e2e: fetchAll + read BenchItemRow props'] = $measure(
+			'e2e: fetchAll + read BenchItemRow props',
+			$reps,
+			$newModel,
+			function (Model $model) use ($n, $rowProperties) {
+				foreach ($model
+					->getRepository(BenchItemsRepository::class)
+					->findAll()
+					->orderBy('id')
+					->limitBy($n) as $entity) {
+					foreach ($rowProperties as $p) $_ = $p === 'category' ? $entity->getRawValue($p) : $entity->getValue($p);
+				}
+			},
+		);
+		$r['e2e: fetchAs(BenchItemRow)'] = $measure(
+			'e2e: fetchAs(BenchItemRow)',
+			$reps,
+			$newModel,
+			function (Model $model) use ($n) {
+				$collection = $model->getRepository(BenchItemsRepository::class)->findAll()->orderBy('id')->limitBy($n);
+				assert($collection instanceof DbalCollection);
+				$_ = $collection->fetchAs(BenchItemRow::class);
+			},
+		);
+		$r['e2e: fetchAll + read BenchItemNameRow props'] = $measure(
+			'e2e: fetchAll + read BenchItemNameRow props',
+			$reps,
+			$newModel,
+			function (Model $model) use ($n) {
+				foreach ($model
+					->getRepository(BenchItemsRepository::class)
+					->findAll()
+					->orderBy('id')
+					->limitBy($n) as $entity) {
+					$_ = [$entity->id, $entity->name, $entity->price];
+				}
+			},
+		);
+		$r['manual: query + hand-written BenchItemRow'] = $measure(
+			'manual: query + hand-written BenchItemRow',
+			$reps,
+			$newModel,
+			function (Model $model) use ($n, $connection) {
+				$collection = $model->getRepository(BenchItemsRepository::class)->findAll()->orderBy('id')->limitBy($n);
+				assert($collection instanceof DbalCollection);
+				$rows = [];
+				foreach ($connection->queryByQueryBuilder($collection->getQueryBuilder()) as $row) {
+					$rows[] = BenchItemRow::fromRow($row);
+				}
+			},
+		);
+		$r['manual: query + hand-written BenchItemNameRow'] = $measure(
+			'manual: query + hand-written BenchItemNameRow',
+			$reps,
+			$newModel,
+			function (Model $model) use ($n, $connection) {
+				$collection = $model->getRepository(BenchItemsRepository::class)->findAll()->orderBy('id')->limitBy($n);
+				assert($collection instanceof DbalCollection);
+				$rows = [];
+				foreach ($connection->queryByQueryBuilder($collection->getQueryBuilder()) as $row) {
+					$rows[] = BenchItemNameRow::fromRow($row);
+				}
+			},
+		);
+		$r['e2e: fetchAs(BenchItemNameRow)'] = $measure(
+			'e2e: fetchAs(BenchItemNameRow)',
+			$reps,
+			$newModel,
+			function (Model $model) use ($n) {
+				$collection = $model->getRepository(BenchItemsRepository::class)->findAll()->orderBy('id')->limitBy($n);
+				assert($collection instanceof DbalCollection);
+				$_ = $collection->fetchAs(BenchItemNameRow::class);
+			},
+		);
+	}
 
 	$results[$n] = $r;
 

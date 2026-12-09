@@ -55,6 +55,9 @@ abstract class DbalMapper implements IMapper
 	/** @var array<string, IRelationshipMapper> */
 	private array $cacheRM = [];
 
+	/** @var array<class-string, DtoPlan<object>> */
+	private array $dtoPlans = [];
+
 
 	public function __construct(
 		protected readonly IConnection $connection,
@@ -206,6 +209,30 @@ abstract class DbalMapper implements IMapper
 	public function hydrateEntity(array $data): IEntity|null
 	{
 		return $this->getRepository()->hydrateEntity($this->getConventions()->convertStorageToEntity($data));
+	}
+
+
+	/**
+	 * Returns the plan creating DTOs of the given class from rows converted to the entity format.
+	 * @internal Used by DbalCollection::fetchAs().
+	 * @template T of object
+	 * @param class-string<T> $className
+	 * @return DtoPlan<T>
+	 */
+	public function getDtoPlan(string $className): DtoPlan
+	{
+		if (!isset($this->dtoPlans[$className])) {
+			$repository = $this->getRepository();
+			if (count($repository::getEntityClassNames()) !== 1) {
+				throw new InvalidArgumentException(
+					'Fetching DTOs is not supported for repositories with single table inheritance, repository '
+					. $repository::class . ' has multiple entity classes.',
+				);
+			}
+			$this->dtoPlans[$className] = new DtoPlan($className, $repository->getEntityMetadata());
+		}
+		/** @var DtoPlan<T> */
+		return $this->dtoPlans[$className];
 	}
 
 
