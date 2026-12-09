@@ -79,7 +79,13 @@ class ConventionsTest extends DataTestCase
 		// a mapping change after a conversion applies to the next rows
 		$books->setMapping('name', 'title', fn($value, $key) => "$key:$value");
 		Assert::same(
-			['id' => 1, 'name' => 'name:Book', 'author' => 2, 'price' => ['cents' => 100, 'currency' => 'CZK'], 'origPrice' => ['cents' => null, 'currency' => null]],
+			[
+				'id' => 1,
+				'name' => 'name:Book',
+				'author' => 2,
+				'price' => ['cents' => 100, 'currency' => 'CZK'],
+				'origPrice' => ['cents' => null, 'currency' => null],
+			],
 			$books->convertStorageToEntity($row),
 		);
 		$books->setMapping('title', 'title');
