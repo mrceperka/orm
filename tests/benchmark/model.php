@@ -8,6 +8,7 @@
 namespace NextrasBench;
 
 
+use Nextras\Dbal\Result\Row;
 use Nextras\Dbal\Utils\DateTimeImmutable;
 use Nextras\Orm\Entity\Embeddable\Embeddable;
 use Nextras\Orm\Entity\Entity;
@@ -141,6 +142,28 @@ final class BenchItemRow
 	)
 	{
 	}
+
+
+	/** Hand-written mapping of a raw row, as done without fetchAs() (the comparison baseline). */
+	public static function fromRow(Row $row): self
+	{
+		$payload = jsonDecode($row->payload);
+		assert(is_array($payload));
+		return new self(
+			id: $row->id,
+			name: $row->name,
+			quantity: $row->quantity,
+			price: (float) $row->price,
+			isActive: (bool) $row->is_active,
+			note: $row->note,
+			createdAt: $row->created_at,
+			updatedAt: $row->updated_at,
+			validFrom: $row->valid_from,
+			status: BenchStatus::from($row->status),
+			payload: $payload,
+			category: $row->category_id,
+		);
+	}
 }
 
 
@@ -153,6 +176,13 @@ final class BenchItemNameRow
 		public readonly float $price,
 	)
 	{
+	}
+
+
+	/** Hand-written mapping of a raw row, as done without fetchAs() (the comparison baseline). */
+	public static function fromRow(Row $row): self
+	{
+		return new self(id: $row->id, name: $row->name, price: (float) $row->price);
 	}
 }
 
