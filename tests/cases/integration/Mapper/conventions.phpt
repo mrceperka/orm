@@ -76,6 +76,12 @@ class ConventionsTest extends DataTestCase
 		Assert::same(['title' => 'X', 'id' => 3], $books->convertStorageToEntity(['title' => 'X', 'id' => 3]));
 		Assert::same($expected, $books->convertStorageToEntity($row));
 
+		// an embeddable keeps the position of its first column
+		Assert::same(
+			['price' => ['cents' => 5, 'currency' => 'EUR'], 'id' => 4],
+			$books->convertStorageToEntity(['price' => 5, 'price_currency' => 'EUR', 'id' => 4]),
+		);
+
 		// a mapping change after a conversion applies to the next rows
 		$books->setMapping('name', 'title', fn($value, $key) => "$key:$value");
 		Assert::same(

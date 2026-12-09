@@ -207,7 +207,9 @@ class Conventions implements IConventions
 				$nested = [];
 				foreach ($parts as [$outKey, $subKey]) {
 					$nested[$subKey] = $out[$outKey];
-					unset($out[$outKey]);
+					if ($outKey !== $root) {
+						unset($out[$outKey]);
+					}
 				}
 				$out[$root] = $nested; // the root key holds the position of the first embeddable column
 			}
