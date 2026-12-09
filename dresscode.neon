@@ -24,6 +24,9 @@ namespaces:
 		- NextrasBench\jsonDecode
 		- NextrasBench\seedDatabase
 		- NextrasTests\Orm\Integration\BridgeNetteDI\buildDic
+		- NextrasTests\Orm\Integration\BridgeNetteDI\assertOnlyUsedInitialized
+		- NextrasTests\Orm\Integration\BridgeNetteDI\isLazy
+		- NextrasTests\Orm\Integration\BridgeNetteDI\resolveRepositories
 	constants:
 		- NextrasBench\ITEM_PROPERTIES
 
