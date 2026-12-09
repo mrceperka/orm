@@ -21,7 +21,6 @@ use NextrasTests\Orm\TimeSeriesRepository;
 use ReflectionClass;
 use Tester\Assert;
 
-
 require_once __DIR__ . '/../../../bootstrap.php';
 
 function buildDic(string $config): Container
@@ -29,7 +28,7 @@ function buildDic(string $config): Container
 	$cacheDir = TEMP_DIR . '/cache/bridge-nette-di-dic-lazy-flush';
 	$loader = new ContainerLoader($cacheDir);
 	$key = __FILE__ . ':' . __LINE__ . ':' . $config;
-	$className = $loader->load(function (Compiler $compiler) use ($config, $cacheDir): ?string {
+	$className = $loader->load(function (Compiler $compiler) use ($config, $cacheDir): string|null {
 		$compiler->addExtension('extensions', new ExtensionsExtension());
 		$compiler->addExtension('di', new DIExtension());
 		$compiler->addConfig(['parameters' => ['tempDir' => $cacheDir]]);
@@ -37,8 +36,8 @@ function buildDic(string $config): Container
 		return null;
 	}, $key);
 
-	/** @var Container $dic */
 	$dic = new $className();
+	assert($dic instanceof Container);
 	return $dic;
 }
 
