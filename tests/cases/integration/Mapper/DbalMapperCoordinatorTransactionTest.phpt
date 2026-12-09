@@ -105,6 +105,31 @@ class DbalMapperCoordinatorTransactionTest extends DataTestCase
 	}
 
 
+	public function testResetAfterConnectionRolledBackTheTransaction(): void
+	{
+		$coordinator = $this->container->getByType(DbalMapperCoordinator::class);
+		$this->connection->beginTransaction();
+		$this->persistAuthor('Rolled back by the connection');
+
+		// what IConnection::transactional() does when its callback (e.g. a flush) fails: it rolls back every level it
+		// opened, the one opened by persisting included
+		$this->connection->rollbackTransaction();
+		$this->connection->rollbackTransaction();
+
+		Assert::same(0, $this->connection->getTransactionNestedIndex());
+		Assert::same(2, $coordinator->getTransactionLevel(), 'Orm still believes its transaction is open');
+
+		$coordinator->reset();
+		Assert::null($coordinator->getTransactionLevel());
+
+		$this->orm->clear();
+		$author = $this->persistAuthor('Persisted after reset');
+		$this->orm->flush();
+		Assert::same(0, $this->connection->getTransactionNestedIndex());
+		$this->assertCommitted($author);
+	}
+
+
 	private function persistAuthor(string $name): Author
 	{
 		$author = new Author();
