@@ -61,6 +61,21 @@ class Conventions implements IConventions
 	/** @var list<string> */
 	protected array $storagePrimaryKey = [];
 
+	/**
+	 * Storage-to-entity conversion plan for the last seen column list, see {@see convertStorageToEntity()}.
+	 * @var list<int|string>|null
+	 */
+	private array|null $toEntityPlanColumns = null;
+
+	/** @var list<string>|null output keys by column position; null when the generic conversion is used */
+	private array|null $toEntityPlanKeys = null;
+
+	/** @var list<array{string, string, callable(mixed $value, string $newKey): mixed}> output key, entity key, converter */
+	private array $toEntityPlanConverters = [];
+
+	/** @var array<string, list<array{string, string}>> embeddable root => list of output key & embeddable property */
+	private array $toEntityPlanEmbeddables = [];
+
 
 	/**
 	 * @param literal-string|Fqn $storageName
@@ -177,6 +192,40 @@ class Conventions implements IConventions
 
 	public function convertStorageToEntity(array $in): array
 	{
+		// rows of one result share their columns, so the conversion is planned once per column list
+		$columns = array_keys($in);
+		if ($columns !== $this->toEntityPlanColumns) {
+			$this->buildToEntityPlan($columns);
+		}
+
+		if ($this->toEntityPlanKeys !== null) {
+			$out = array_combine($this->toEntityPlanKeys, $in);
+			foreach ($this->toEntityPlanConverters as [$outKey, $newKey, $converter]) {
+				$out[$outKey] = $converter($out[$outKey], $newKey);
+			}
+			foreach ($this->toEntityPlanEmbeddables as $root => $parts) {
+				$nested = [];
+				foreach ($parts as [$outKey, $subKey]) {
+					$nested[$subKey] = $out[$outKey];
+					unset($out[$outKey]);
+				}
+				$out[$root] = $nested; // the root key holds the position of the first embeddable column
+			}
+			/** @var array<string, mixed> $out */
+			return $out;
+		}
+
+		return $this->convertStorageToEntityGeneric($in);
+	}
+
+
+	/**
+	 * Converts the row without a plan; used for deeply nested or colliding entity keys.
+	 * @param array<string, mixed> $in
+	 * @return array<string, mixed>
+	 */
+	protected function convertStorageToEntityGeneric(array $in): array
+	{
 		$out = [];
 
 		foreach ($in as $key => $val) {
@@ -196,6 +245,51 @@ class Conventions implements IConventions
 		}
 
 		return $out;
+	}
+
+
+	/**
+	 * @param list<int|string> $columns
+	 */
+	private function buildToEntityPlan(array $columns): void
+	{
+		$this->toEntityPlanColumns = $columns;
+		$this->toEntityPlanKeys = null;
+		$this->toEntityPlanConverters = [];
+		$this->toEntityPlanEmbeddables = [];
+
+		$outKeys = [];
+		$converters = [];
+		$embeddables = [];
+		foreach ($columns as $i => $column) {
+			$newKey = $this->mappings[self::TO_ENTITY][$column][0] ?? $this->convertStorageToEntityKey((string) $column);
+			$path = explode('->', $newKey);
+			if (count($path) > 2) {
+				return; // deeper nesting is left to the generic conversion
+			}
+
+			if (count($path) === 2) {
+				[$root, $subKey] = $path;
+				// the first column of an embeddable takes the root key to keep its position, the rest use temp keys
+				$outKey = isset($embeddables[$root]) ? "\0$i" : $root;
+				$embeddables[$root][] = [$outKey, $subKey];
+			} else {
+				$outKey = $newKey;
+			}
+
+			if (isset($outKeys[$outKey])) {
+				return; // a colliding key (e.g. a column mapped onto an embeddable root) needs the generic conversion
+			}
+			$outKeys[$outKey] = true;
+
+			if (isset($this->mappings[self::TO_ENTITY][$column][1])) {
+				$converters[] = [$outKey, $newKey, $this->mappings[self::TO_ENTITY][$column][1]];
+			}
+		}
+
+		$this->toEntityPlanKeys = array_map('strval', array_keys($outKeys));
+		$this->toEntityPlanConverters = $converters;
+		$this->toEntityPlanEmbeddables = $embeddables;
 	}
 
 
@@ -265,6 +359,7 @@ class Conventions implements IConventions
 			throw new InvalidStateException("Mapping for $entity property is already defined.");
 		}
 
+		$this->toEntityPlanColumns = null;
 		$this->mappings[self::TO_ENTITY][$storage] = [$entity, $toEntityCb];
 		$this->mappings[self::TO_STORAGE][$entity] = [$storage, $toStorageCb];
 		return $this;
