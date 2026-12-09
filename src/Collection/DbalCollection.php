@@ -209,6 +209,41 @@ class DbalCollection implements ICollection
 
 
 	/**
+	 * Fetches the collection's rows as DTOs, without creating entities.
+	 *
+	 * Constructor parameters are matched to entity properties by name and receive the value the entity would
+	 * return for a freshly loaded row; a m:1 or owning 1:1 relationship receives the raw foreign key. Other
+	 * parameters are filled from the custom selected columns of the same (converted) name.
+	 *
+	 * The rows are read as stored: unflushed changes and pending removals of loaded entities are not reflected,
+	 * and no entity fetch events are triggered.
+	 *
+	 * @template T of object
+	 * @param class-string<T> $className
+	 * @return list<T>
+	 */
+	public function fetchAs(string $className): array
+	{
+		if ($this->relationshipParent !== null || $this->relationshipMapper !== null) {
+			throw new InvalidStateException(
+				'Fetching DTOs is not supported for a relationship collection, its entities are loaded by its relationship '
+				. 'mapper. Query the target repository instead, e.g. findBy([\'author\' => $author]).',
+			);
+		}
+
+		$plan = $this->mapper->getDtoPlan($className);
+		$conventions = $this->mapper->getConventions();
+		$result = $this->connection->queryByQueryBuilder($this->queryBuilder);
+
+		$dtos = [];
+		while (($row = $result->fetch()) !== null) {
+			$dtos[] = $plan->create($conventions->convertStorageToEntity($row->toArray()));
+		}
+		return $dtos;
+	}
+
+
+	/**
 	 * @param mixed[] $args
 	 * @return never
 	 * @throws MemberAccessException

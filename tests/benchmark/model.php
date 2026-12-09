@@ -121,6 +121,42 @@ function jsonDecode($value)
 }
 
 
+/** DTO for DbalCollection::fetchAs(): every BenchItem column except the embeddable. */
+final class BenchItemRow
+{
+	public function __construct(
+		public readonly int $id,
+		public readonly string $name,
+		public readonly int $quantity,
+		public readonly float $price,
+		public readonly bool $isActive,
+		public readonly string|null $note,
+		public readonly DateTimeImmutable $createdAt,
+		public readonly DateTimeImmutable|null $updatedAt,
+		public readonly DateTimeImmutable $validFrom,
+		public readonly BenchStatus $status,
+		/** @var array<mixed> */
+		public readonly array $payload,
+		public readonly int $category,
+	)
+	{
+	}
+}
+
+
+/** DTO for DbalCollection::fetchAs(): a narrow grid row. */
+final class BenchItemNameRow
+{
+	public function __construct(
+		public readonly int $id,
+		public readonly string $name,
+		public readonly float $price,
+	)
+	{
+	}
+}
+
+
 /** @extends DbalMapper<BenchItem> */
 class BenchItemsMapper extends DbalMapper
 {

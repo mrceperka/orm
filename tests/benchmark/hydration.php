@@ -25,6 +25,7 @@ use Nette\DI\Container;
 use Nextras\Dbal\Connection;
 use Nextras\Dbal\Utils\DateTimeImmutable;
 use Nextras\Orm\Bridges\NetteDI\DependencyProvider;
+use Nextras\Orm\Collection\DbalCollection;
 use Nextras\Orm\Collection\EntityIterator;
 use Nextras\Orm\Mapper\Dbal\DbalMapperCoordinator;
 use Nextras\Orm\Model\Model;
@@ -470,6 +471,47 @@ foreach ($sizes as $n) {
 			}
 		},
 	);
+
+	if ($connection !== null) {
+		$rowProperties = array_map(
+			fn(\ReflectionParameter $parameter) => $parameter->name,
+			(new ReflectionClass(BenchItemRow::class))->getConstructor()?->getParameters() ?? [],
+		);
+		$r['e2e: fetchAll + read BenchItemRow props'] = $measure(
+			'e2e: fetchAll + read BenchItemRow props',
+			$reps,
+			$newModel,
+			function (Model $model) use ($n, $rowProperties) {
+				foreach ($model
+					->getRepository(BenchItemsRepository::class)
+					->findAll()
+					->orderBy('id')
+					->limitBy($n) as $entity) {
+					foreach ($rowProperties as $p) $_ = $p === 'category' ? $entity->getRawValue($p) : $entity->getValue($p);
+				}
+			},
+		);
+		$r['e2e: fetchAs(BenchItemRow)'] = $measure(
+			'e2e: fetchAs(BenchItemRow)',
+			$reps,
+			$newModel,
+			function (Model $model) use ($n) {
+				$collection = $model->getRepository(BenchItemsRepository::class)->findAll()->orderBy('id')->limitBy($n);
+				assert($collection instanceof DbalCollection);
+				$_ = $collection->fetchAs(BenchItemRow::class);
+			},
+		);
+		$r['e2e: fetchAs(BenchItemNameRow)'] = $measure(
+			'e2e: fetchAs(BenchItemNameRow)',
+			$reps,
+			$newModel,
+			function (Model $model) use ($n) {
+				$collection = $model->getRepository(BenchItemsRepository::class)->findAll()->orderBy('id')->limitBy($n);
+				assert($collection instanceof DbalCollection);
+				$_ = $collection->fetchAs(BenchItemNameRow::class);
+			},
+		);
+	}
 
 	$results[$n] = $r;
 
