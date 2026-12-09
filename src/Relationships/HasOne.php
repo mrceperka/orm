@@ -260,7 +260,9 @@ abstract class HasOne implements IRelationshipContainer
 	 */
 	protected function fetchValue(): IEntity|null
 	{
-		$collection = $this->getCollection();
+		// The collection is not kept: the value is fetched once, and a retained collection (with its query builder)
+		// per entity is a lot of garbage for the cycle collector when traversing many entities.
+		$collection = $this->collection ?? $this->createCollection();
 		return iterator_to_array($collection->getIterator())[0] ?? null;
 	}
 

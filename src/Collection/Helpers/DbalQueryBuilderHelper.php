@@ -30,6 +30,9 @@ use function reset;
  */
 class DbalQueryBuilderHelper
 {
+	/** @var array<string, string> table name => alias */
+	private static array $aliases = [];
+
 	private string $platformName;
 
 
@@ -40,7 +43,8 @@ class DbalQueryBuilderHelper
 	public static function getAlias(string|Fqn $name, array $tokens = []): string
 	{
 		$name = $name instanceof Fqn ? $name->name : $name;
-		$name = Strings::replace($name, '#[^a-z0-9_]#i');
+		// called for every collection, the regexp result is memoized per table name
+		$name = self::$aliases[$name] ??= Strings::replace($name, '#[^a-z0-9_]#i');
 		if ($tokens === []) {
 			return $name;
 		} else {
