@@ -157,3 +157,42 @@ $orm->books
 	->orderBy('title', ICollection::DESC)
 	->fetchPairs(null, 'title');
 ```
+
+#### Fetching DTOs
+
+Hydrating entities has a cost: each row creates an entity, attaches it to its repository and the identity map, and validates its properties on the first read. For read-only listings (grids, exports, API responses) `DbalCollection::fetchAs()` creates plain objects directly from the fetched rows and skips the entities entirely.
+
+The constructor parameters of the DTO class are matched to entity properties by their names. Each parameter receives the value the entity would return for a freshly loaded row: scalar types are coerced, date-time and backed enum properties are converted, and a m:1 or owning 1:1 relationship receives the raw foreign key.
+
+```php
+final class BookRow
+{
+	public function __construct(
+		public readonly int $id,
+		public readonly string $title,
+		public readonly int $author, // m:1 relationship as the foreign key
+		public readonly GenreEnum $genre,
+		public readonly DateTimeImmutable $publishedAt,
+	)
+	{
+	}
+}
+
+$books = $orm->books->findBy(['genre' => GenreEnum::HORROR])->orderBy('title');
+assert($books instanceof DbalCollection);
+$rows = $books->fetchAs(BookRow::class); // list<BookRow>
+```
+
+Parameters that are not entity properties are filled from custom selected columns. Their names are converted by the mapper's conventions, so `book_count` fills a `$bookCount` parameter. If such a column is missing, an exception is thrown.
+
+```php
+$authors = $orm->authors->findAll();
+$authors->getQueryBuilder()->addSelect('(SELECT COUNT(*) FROM books WHERE books.author_id = authors.id) AS book_count');
+$rows = $authors->fetchAs(AuthorWithBookCountRow::class);
+```
+
+Caveats:
+
+- The rows are read as they are stored. Unflushed changes and pending removals of already loaded entities are not reflected, and no entity fetch events (`subscribeOnEntityFetch()`) are triggered.
+- Supported are stored scalar, date-time and enum properties (including custom `ImmutableValuePropertyWrapper` wrappers) without a getter or property hooks, and m:1 or owning 1:1 relationships as the foreign key. Other properties (virtual, embeddables, 1:m and m:m relationships, ...) are rejected.
+- Repositories with single table inheritance and relationship collections (e.g. `$author->books->toCollection()`) are not supported; query the target repository instead.
