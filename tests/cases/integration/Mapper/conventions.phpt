@@ -82,6 +82,19 @@ class ConventionsTest extends DataTestCase
 			$books->convertStorageToEntity(['price' => 5, 'price_currency' => 'EUR', 'id' => 4]),
 		);
 
+		// colliding entity keys fall back to the generic conversion, the last column wins
+		Assert::same(['id' => 5, 'author' => 2], $books->convertStorageToEntity(['id' => 5, 'author' => 1, 'author_id' => 2]));
+		Assert::same($expected, $books->convertStorageToEntity($row));
+
+		// deeper nesting falls back to the generic conversion
+		$books->setMapping('meta->a->b', 'deep');
+		Assert::same(
+			['id' => 6, 'meta' => ['a' => ['b' => 7]]],
+			$books->convertStorageToEntity(['id' => 6, 'deep' => 7]),
+		);
+		$books->setMapping('deep', 'deep');
+		Assert::same(['id' => 6, 'deep' => 7], $books->convertStorageToEntity(['id' => 6, 'deep' => 7]));
+
 		// a mapping change after a conversion applies to the next rows
 		$books->setMapping('name', 'title', fn($value, $key) => "$key:$value");
 		Assert::same(
