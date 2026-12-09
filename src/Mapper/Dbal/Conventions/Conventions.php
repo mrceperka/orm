@@ -220,6 +220,16 @@ class Conventions implements IConventions
 	}
 
 
+	/**
+	 * Returns the callback converting the storage value of the given column to the entity value, if any.
+	 * @internal Used by DtoPlan to convert only the needed columns.
+	 */
+	public function getStorageToEntityConverter(string $storageKey): callable|null
+	{
+		return $this->mappings[self::TO_ENTITY][$storageKey][1] ?? null;
+	}
+
+
 	public function convertStorageToEntityKey(string $key): string
 	{
 		if (!isset($this->mappings[self::TO_ENTITY][$key][0])) {
