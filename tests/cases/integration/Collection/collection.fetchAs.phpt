@@ -14,6 +14,7 @@ use Nextras\Orm\Collection\DbalCollection;
 use Nextras\Orm\Collection\ICollection;
 use Nextras\Orm\Exception\InvalidArgumentException;
 use Nextras\Orm\Exception\InvalidStateException;
+use Nextras\Orm\Exception\NullValueException;
 use NextrasTests\Orm\DataTestCase;
 use NextrasTests\Orm\Helper;
 use Tester\Assert;
@@ -224,6 +225,21 @@ class CollectionFetchAsTest extends DataTestCase
 		$rows = $this->fetchAs($this->orm->tags->findAll()->orderBy('id'), FetchAsTag::class);
 
 		Assert::equal([new FetchAsTag(1, true), new FetchAsTag(2, true), new FetchAsTag(3, false)], $rows);
+	}
+
+
+	public function testConverterIsNotCalledForMissingColumn(): void
+	{
+		$collection = $this->orm->tags->findAll()->orderBy('id');
+		assert($collection instanceof DbalCollection);
+		$collection->getQueryBuilder()->select('%table.id', 'tags');
+
+		// the is_global converter would turn a missing value into false
+		Assert::exception(
+			fn() => $collection->fetchAs(FetchAsTag::class),
+			NullValueException::class,
+			'Property NextrasTests\Orm\Tag::$isGlobal is not nullable.',
+		);
 	}
 
 

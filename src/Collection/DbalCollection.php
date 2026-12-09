@@ -232,12 +232,11 @@ class DbalCollection implements ICollection
 		}
 
 		$plan = $this->mapper->getDtoPlan($className);
-		$conventions = $this->mapper->getConventions();
 		$result = $this->connection->queryByQueryBuilder($this->queryBuilder);
 
 		$dtos = [];
 		while (($row = $result->fetch()) !== null) {
-			$dtos[] = $plan->create($conventions->convertStorageToEntity($row->toArray()));
+			$dtos[] = $plan->create($row->toArray());
 		}
 		return $dtos;
 	}

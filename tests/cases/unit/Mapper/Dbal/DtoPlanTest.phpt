@@ -8,6 +8,7 @@ namespace NextrasTests\Orm\Mapper\Dbal;
 
 
 use DateTimeImmutable;
+use Mockery;
 use Nextras\Orm\Entity\Entity;
 use Nextras\Orm\Entity\ImmutableValuePropertyWrapper;
 use Nextras\Orm\Entity\IProperty;
@@ -17,6 +18,7 @@ use Nextras\Orm\Entity\Reflection\PropertyMetadata;
 use Nextras\Orm\Exception\InvalidArgumentException;
 use Nextras\Orm\Exception\InvalidStateException;
 use Nextras\Orm\Exception\NullValueException;
+use Nextras\Orm\Mapper\Dbal\Conventions\IConventions;
 use Nextras\Orm\Mapper\Dbal\DtoPlan;
 use NextrasTests\Orm\TestCase;
 use Tester\Assert;
@@ -228,6 +230,20 @@ class DtoPlanTest extends TestCase
 			InvalidArgumentException::class,
 			'Parameter $itemCount of NextrasTests\Orm\Mapper\Dbal\ExtraColumnRow matches no property of NextrasTests\Orm\Mapper\Dbal\DtoPlanEntity nor a selected column.',
 		);
+	}
+
+
+	public function testCustomConventionsConvertTheWholeRow(): void
+	{
+		$conventions = Mockery::mock(IConventions::class);
+		$conventions->shouldReceive('convertStorageToEntity')
+			->once()
+			->with(['code_column' => 'abc'])
+			->andReturn(['code' => 'abc']);
+
+		$plan = new DtoPlan(CodeRow::class, $this->getMetadata(), $conventions);
+
+		Assert::same('ABC', $plan->create(['code_column' => 'abc'])->code);
 	}
 
 

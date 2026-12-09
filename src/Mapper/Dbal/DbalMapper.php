@@ -229,7 +229,7 @@ abstract class DbalMapper implements IMapper
 					. $repository::class . ' has multiple entity classes.',
 				);
 			}
-			$this->dtoPlans[$className] = new DtoPlan($className, $repository->getEntityMetadata());
+			$this->dtoPlans[$className] = new DtoPlan($className, $repository->getEntityMetadata(), $this->getConventions());
 		}
 		/** @var DtoPlan<T> */
 		return $this->dtoPlans[$className];
